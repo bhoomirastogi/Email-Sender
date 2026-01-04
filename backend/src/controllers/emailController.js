@@ -13,13 +13,10 @@ const transporter = nodemailer.createTransport({
   }
 });
 
-transporter.verify((error, success) => {
-  if (error) {
-    console.error("❌ SMTP Verify  hello Error:", error);
-  } else {
-    console.log("✅ SMTP verified OK");
-  }
-});
+transporter.verify()
+  .then(() => console.log("SMTP verified OK"))
+  .catch((err) => console.log("SMTP verify failed:", err.message));
+
 
 exports.sendEmail = async (req, res) => {
   try {
