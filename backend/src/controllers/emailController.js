@@ -1,22 +1,4 @@
-const nodemailer = require("nodemailer");
-
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT || 587),
-  secure: String(process.env.SMTP_SECURE || "false") === "true", 
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS
-  }, 
-  tls: {
-    rejectUnauthorized: false 
-  }
-});
-
-transporter.verify()
-  .then(() => console.log("SMTP verified OK"))
-  .catch((err) => console.log("SMTP verify failed:", err.message));
-
+const axios = require("axios");
 
 exports.sendEmail = async (req, res) => {
   try {
@@ -29,21 +11,44 @@ exports.sendEmail = async (req, res) => {
       });
     }
 
-    const info = await transporter.sendMail({
-      from: process.env.FROM_EMAIL,
-      to,
-      subject,
-      text: text || undefined,
-      html: html || undefined,
-    });
+    if (!process.env.BREVO_API_KEY || !process.env.FROM_EMAIL) {
+      return res.status(500).json({
+        success: false,
+        message: "BREVO_API_KEY or FROM_EMAIL missing in env",
+      });
+    }
+
+    const htmlContent =
+      html || (text ? `<pre style="font-family:inherit">${text}</pre>` : "");
+
+    await axios.post(
+      "https://api.brevo.com/v3/smtp/email",
+      {
+        sender: {
+          email: process.env.FROM_EMAIL,
+          name: "Email Sender",
+        },
+        to: [{ email: to }],
+        subject,
+        htmlContent,
+      },
+      {
+        headers: {
+          "api-key": process.env.BREVO_API_KEY,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        timeout: 15000,
+      }
+    );
 
     return res.json({
       success: true,
       message: "Email sent",
-      messageId: info.messageId,
     });
   } catch (error) {
-    console.error("Send email error:", error);
+    const msg = error?.response?.data?.message || error.message;
+    console.error("Send email error:", msg);
     return res.status(500).json({ success: false, message: "Email sending failed" });
   }
 };
